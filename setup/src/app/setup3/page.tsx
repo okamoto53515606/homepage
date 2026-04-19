@@ -34,7 +34,7 @@ export default function Setup3Page() {
       </div>
 
       <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
-        このフェーズは setup2b 完了後に利用可能になります。
+        このフェーズは setup2a 完了後に利用可能になります。
       </div>
     </div>
   );
