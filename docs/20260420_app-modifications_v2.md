@@ -599,13 +599,6 @@ Firebase 関連環境変数は削除済み。Stripe は Secrets Manager 移行�
   - `/*` → Lambda Function URL（defaultBehavior）
 - 管理画面（`/admin/*`）は **別 Next.js アプリにしない**。1 アプリ内で middleware による認証分岐（Cognito / Google OAuth）
 
-**関連スクリプト:**
-
-| スクリプト | 用途 |
-|-----------|------|
-| `cli/migration_gcs_to_s3.ts` | GCS → S3 コピー（S3 キーに `media/` プレフィックス付与） |
-| `cli/migration_rewrite_media_urls.ts` | DynamoDB 内 URL 書き換え（`--old-base` で再書き換え可能） |
-
 ---
 
 ### 2026/04/20 — セットアップアプリ（Phase 0）構築
