@@ -10,7 +10,8 @@
 import type { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { logger } from '@/lib/env';
-import { GEMINI_MODEL, fetchImageAsPart } from './client';
+import { GEMINI_MODEL, fetchImageAsPart, logRawModelResponse } from './client';
+import { parseAiJson } from './json-output';
 
 // ---------------------------------------------------------------------------
 // スキーマ定義（genkit 版の z.object からそのまま移植、zod 標準に変更）
@@ -94,6 +95,25 @@ ${input.imageUrls.map((url, i) => `### 画像${i + 1}
 // ---------------------------------------------------------------------------
 
 /**
+ * JSON パース失敗時の再試行回数（初回 + 1 回）。
+ * why: Gemini の出力崩れは一時的なことが多く、1 回だけ引き直せばほぼ解消する。
+ *      無限にリトライすると Lambda のタイムアウト（300 秒）で打ち切られるため 2 回で打ち切る。
+ */
+const MAX_JSON_ATTEMPTS = 2;
+
+/**
+ * リトライを諦めるまでの経過時間。
+ * why: Lambda の timeout は 300 秒。2 回目の生成に十分な余地を残しつつ、
+ *      3 回目に入って強制終了される事態を避ける。
+ */
+const RETRY_BUDGET_MS = 150_000;
+
+/** 再試行時に添える指示（出力崩れの主因である制御文字のエスケープを明示する） */
+const RETRY_HINT = `【再試行】前回の応答は JSON として解釈できませんでした。
+文字列リテラル内の改行・タブ・その他の制御文字は必ず \\n \\t のようにエスケープし、
+有効な JSON オブジェクトだけを出力してください（コードフェンスや前置きの文章は不要）。`;
+
+/**
  * AI で記事下書きを生成する。
  *
  * @param ai - createGemini() で生成した GoogleGenAI インスタンス
@@ -113,32 +133,51 @@ export async function generateArticleDraft(
   // why: 画像は CloudFront 公開 URL。fetch して inlineData(base64) に変換して渡す。
   const imageParts = await Promise.all((input.imageUrls ?? []).map(fetchImageAsPart));
 
-  const result = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          { text: prompt },
-          ...imageParts,
-        ],
+  const startedAt = Date.now();
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_JSON_ATTEMPTS; attempt += 1) {
+    const result = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            ...imageParts,
+            ...(attempt > 1 ? [{ text: RETRY_HINT }] : []),
+          ],
+        },
+      ],
+      config: {
+        maxOutputTokens: 65536,
+        // why: Structured Output。JSON モードで出力させ、Zod でバリデーションする。
+        responseMimeType: 'application/json',
       },
-    ],
-    config: {
-      maxOutputTokens: 65536,
-      // why: Structured Output。JSON モードで出力させ、Zod でバリデーションする。
-      responseMimeType: 'application/json',
-    },
-  });
+    });
 
-  const text = result.text ?? '';
+    const text = result.text ?? '';
+    const finishReason = result.candidates?.[0]?.finishReason;
 
-  try {
-    const parsed = JSON.parse(text);
-    return GenerateArticleOutputSchema.parse(parsed);
-  } catch (error) {
-    logger.error('[AI] Gemini 出力のパースに失敗:', error);
-    logger.error('[AI] 生出力（先頭500文字）:', text.slice(0, 500));
-    throw new Error('AI が不正な形式の JSON を返しました。再試行してください。');
+    try {
+      // why: 制御文字の混入を自動修復してからスキーマ検証する（json-output.ts 参照）。
+      return parseAiJson(text, GenerateArticleOutputSchema);
+    } catch (error) {
+      lastError = error;
+      logger.error(
+        `[AI] Gemini 出力のパースに失敗 (attempt ${attempt}/${MAX_JSON_ATTEMPTS}, finishReason=${String(finishReason)}, chars=${text.length}):`,
+        error,
+      );
+      // why: 壊れた箇所を後から検証できるよう、切り詰めずに全文を残す。
+      logRawModelResponse('[AI] Gemini 生レスポンス全文 (generate)', text);
+    }
+
+    if (Date.now() - startedAt > RETRY_BUDGET_MS) {
+      logger.error('[AI] リトライの時間予算を超えたため再試行しません (generate)');
+      break;
+    }
   }
+
+  logger.error('[AI] Gemini 出力のパースに最終的に失敗しました (generate):', lastError);
+  throw new Error('AI が不正な形式の JSON を返しました。再試行してください。');
 }
