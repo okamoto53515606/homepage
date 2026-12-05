@@ -8,6 +8,7 @@
  */
 
 import { GoogleGenAI } from '@google/genai';
+import { logger } from '@/lib/env';
 
 /** why: 新SDKはモデル名をクライアント生成時でなく呼び出しごとに渡す方式のため、定数として一元管理する。 */
 export const GEMINI_MODEL = 'gemini-3.8-flash';
@@ -37,5 +38,31 @@ export async function fetchImageAsPart(url: string): Promise<{ inlineData: { mim
   const buffer = await res.arrayBuffer();
   const data = Buffer.from(buffer).toString('base64');
   return { inlineData: { mimeType, data } };
+}
+
+/**
+ * CloudWatch Logs の 1 イベント上限（256KB）に収まるよう分割する文字数。
+ * 日本語は UTF-8 で 1 文字 3 バイトになるため、余裕を見て 50,000 文字にしている。
+ */
+const RAW_LOG_CHUNK_SIZE = 50_000;
+
+/**
+ * モデルの生レスポンスを全文ログに残す。
+ *
+ * why:
+ *   パース失敗時に先頭 500 文字だけを残す実装では、壊れた箇所（数千文字目）が
+ *   見えず原因を特定できなかった。再発時にそのまま再現・検証できるよう全文を残す。
+ *   `logger.error` を使うのは、本番では info/debug が出力されないため
+ *   （src/lib/env.ts の logger は info/debug が開発環境のみ）。
+ */
+export function logRawModelResponse(label: string, text: string): void {
+  if (!text) {
+    logger.error(`${label}: (空文字列)`);
+    return;
+  }
+  for (let offset = 0; offset < text.length; offset += RAW_LOG_CHUNK_SIZE) {
+    const chunk = text.slice(offset, offset + RAW_LOG_CHUNK_SIZE);
+    logger.error(`${label} [${offset}-${offset + chunk.length}/${text.length}]`, chunk);
+  }
 }
 
