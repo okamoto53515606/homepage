@@ -112,6 +112,7 @@ Actions は Next.js が生成する内部 POST で動き、viewer が送る `x-a
 - **保持**: `ts-node` / `source-map-support` は `cdk.json` の `npx ts-node ...` 起動に必要なので残す
 - **`bundleDependencies`（同梱依存）は `overrides` で差し替えられない**。`npm ls` / `package-lock.json` の `"inBundle": true` が付いたエントリが該当する。Dependabot は同梱版もグラフに含めるため、上流が同梱版を更新するまでアラートは消えない
   - 2026/11 実例: `aws-cdk-lib` 同梱の `minimatch` 10.2.6（GHSA-g3hv-75wg-m249）。最新 `2.276.0` の tarball 内も 10.2.6 で、`overrides` の global / nested どちらも効かない（実測）。実行経路は `cdk synth` 時の `cdk.json` 除外パターンと Aspects の glob で、パターンはリポジトリ管理＝外部入力なし → Dependabot を `tolerable_risk` で dismiss し、CDK 更新時に `npm view aws-cdk-lib dependencies.minimatch` と同梱版を確認して 11.0.1 以上になっていれば undismiss する
+  - 2026/12 実例: `aws-cdk-lib` 2.278.0（最新）の同梱 `minimatch` が 11.0.9 で GHSA-3924-r96c-gp9w（low）に該当（fix 11.0.10）。同梱物のため `overrides` では解消できず、`tolerable_risk` で dismiss。**同梱版が 11.0.10 以上になったら undismiss** する
   - 「一旦 dismiss した」ことを忘れないよう、判断理由は **アラートの dismissed_comment（280 文字上限）と git 履歴の両方**に残す
 
 ### GitHub Actions のバージョン指定は必ずコミット SHA で pin すること
@@ -243,3 +244,31 @@ server: CloudFront        # Lambda Function URL 由来も同様に上書き
 - デプロイ前の `/sitemap.xml` は 404 で、その 404 が CDN にキャッシュされている場合がある。反映確認の前に `/*` の invalidate を 1 回実行する
 - `/legal/*` は各ページが `robots: { index: false }` のため sitemap に含めない（index 指示の矛盾を作らない）
 - 記事数が数千件規模になったら `generateSitemaps` による分割を検討する（現状は 1 ファイル・上限 5,000 件のフェイルセーフ）
+
+## 2026/12/05 引き継ぎメモ（記事生成の JSON 崩れ対策 / v2.1.8）
+
+**why（背景）:** 本番 `www.okamomedia.tokyo/admin/articles/new` で「記事追加が終わらない」事象が発生。
+調査したところ Lambda は正常で、Gemini が返した JSON の**文字列リテラル内に生の制御文字（改行）が混入**し、
+`JSON.parse` が `Bad control character in string literal` で失敗して 51 秒かけた生成が丸ごと失敗していた。
+クライアントは応答を解釈できないと最大 6 分ポーリングする実装のため、進行中のように見えていた。
+
+### 変更点（v2.1.8）
+- `src/ai/json-output.ts` を新設。JSON 文字列リテラル内の制御文字だけを最小限エスケープして再パースし、
+  コードフェンス付き出力も救済する
+- 生成 / 修正とも、JSON パース失敗時に **1 回だけ自動リトライ**（開始 150 秒経過で打ち切り）。
+  再試行時は制御文字のエスケープを明示するプロンプトを追加
+- 失敗時は **生レスポンス全文** を `logger.error` で出力（`logger.info/debug` は本番未出力のため）。
+  先頭 500 文字だけでは壊れた位置が見えなかった
+- 回帰テスト `test/ai/json-output.test.ts` を追加（全 130 件 green）
+- 依存更新: Next.js 16.5.0（`@next/third-parties` / `eslint-config-next` も同一版）、
+  `@aws-sdk/*` 3.1185.0、`@types/react` 19.3.3
+- `overrides` に `cross-spawn ^7.1.2` / `ws ^8.23.1` を追加し `minimatch` を `^11.0.10` へ
+  → `npm audit --omit=dev` は 0 件。全体に残る low 2 件は aws-cdk-lib 同梱 minimatch のみ（dev 限定）
+
+### 障害時の見方
+- 生成失敗時は CloudWatch `/aws/lambda/homepage-app` に
+  `[AI] Gemini 生レスポンス全文 (generate|revise) [offset-end/total]` が分割で出る。
+  壊れた位置を特定してプロンプト・スキーマ側の改善に使う
+- 「記事投稿が終わらない」ときは、まず `homepage-articles` に当日作成のレコードがあるかと、
+  Lambda の 10 秒間隔ポーリング（完了待ち）が続いているかを見ると 「失敗して待っている」 のか
+  「処理中」 なのかを切り分けられる
