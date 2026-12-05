@@ -93,6 +93,28 @@ describe('InfraStack CloudFront Distribution', () => {
     });
   });
 
+  // why: CloudFront の `/admin/*` は `/admin`（末尾スラッシュなし）にマッチしない。
+  //   そのため `/admin` が既定 Behavior（minTTL 1 時間）でキャッシュされ、
+  //   「アプリコード更新」の後も管理画面のバージョン表示が古いままになる障害が起きた
+  //   （2026/12）。また既定 Behavior は Cookie を Cache Key に含めないため、
+  //   認証必須ページの HTML をキャッシュさせると情報漏えいのリスクにもなる。
+  //   末尾スラッシュなしのパスも CachingDisabled に含めることを固定する。
+  it('認証必須パスは末尾スラッシュなし (/admin 等) も CachingDisabled', () => {
+    if (!template) return;
+    for (const pattern of ['/admin*', '/auth*', '/withdraw*', '/payment*']) {
+      template.hasResourceProperties('AWS::CloudFront::Distribution', {
+        DistributionConfig: Match.objectLike({
+          CacheBehaviors: Match.arrayWith([
+            Match.objectLike({
+              PathPattern: pattern,
+              CachePolicyId: CACHING_DISABLED,
+            }),
+          ]),
+        }),
+      });
+    }
+  });
+
   // why: ZAP DAST 初回スキャンの Low 警告 (HSTS / nosniff / Referrer-Policy /
   //   Permissions-Policy / CORP 未設定) を ResponseHeadersPolicy 一発で潰している。
   //   この設定が消えると本番デプロイ後にだけ気付くので、CDK 段階で固定する。
