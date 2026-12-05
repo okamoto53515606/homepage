@@ -424,6 +424,15 @@ export class InfraStack extends cdk.Stack {
           responseHeadersPolicy: securityHeadersPolicy,
         },
         // 動的パス群: キャッシュ無効
+        //
+        // why: パスパターンは `/admin/*` ではなく `/admin*` にする。CloudFront の
+        //      `/admin/*` は `/admin`（末尾スラッシュなし）にマッチせず、既定 Behavior
+        //      （minTTL 1 時間・Cookie を Cache Key に含めない）に落ちる。
+        //      その結果「アプリコード更新」の後も管理画面の HTML がキャッシュされたまま
+        //      配信され、左下のバージョン表示が古いままになる事象が発生した（2026/12）。
+        //      また既定 Behavior は Cookie を Cache Key に含まないため、認証必須
+        //      ページの HTML をキャッシュさせると情報漏えいのリスクにもなる。
+        //      `/auth` `/withdraw` `/payment` も同じ理由で末尾スラッシュなしを拾う。
         '/api/*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -432,7 +441,7 @@ export class InfraStack extends cdk.Stack {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: securityHeadersPolicy,
         },
-        '/admin/*': {
+        '/admin*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
@@ -440,7 +449,7 @@ export class InfraStack extends cdk.Stack {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: securityHeadersPolicy,
         },
-        '/auth/*': {
+        '/auth*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
@@ -448,7 +457,7 @@ export class InfraStack extends cdk.Stack {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: securityHeadersPolicy,
         },
-        '/withdraw/*': {
+        '/withdraw*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
@@ -456,7 +465,7 @@ export class InfraStack extends cdk.Stack {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: securityHeadersPolicy,
         },
-        '/payment/*': {
+        '/payment*': {
           origin: lambdaOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
