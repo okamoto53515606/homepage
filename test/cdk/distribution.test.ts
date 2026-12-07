@@ -31,6 +31,8 @@ function synth(): Template {
       cognitoUserPoolId: 'ap-northeast-1_TESTPOOL',
       cognitoClientId: 'test-client-id',
       cognitoDomain: 'test.auth.ap-northeast-1.amazoncognito.com',
+      jwtSecret: 'test-jwt-secret',
+      dailyHashSalt: 'test-salt',
     },
   });
   const stack = new InfraStack(app, 'TestInfra', {
@@ -152,6 +154,17 @@ describe('InfraStack CloudFront Distribution', () => {
           ]),
         }),
       }),
+    });
+  });
+
+  it('Lambda 環境変数に DAILY_HASH_SALT が注入される（IP 匿名化ソルト）', () => {
+    // why: アプリ側は既定値へのフォールバックを廃止したため、CDK が渡さないと
+    //   本番でコメント投稿が失敗する。デプロイ後にだけ気付くのを防ぐ。
+    if (!template) return;
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({ DAILY_HASH_SALT: 'test-salt' }),
+      },
     });
   });
 });

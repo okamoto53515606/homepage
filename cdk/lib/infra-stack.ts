@@ -46,6 +46,9 @@ export class InfraStack extends cdk.Stack {
     const cognitoClientId = (this.node.tryGetContext('cognitoClientId') as string) ?? '';
     const cognitoDomain = (this.node.tryGetContext('cognitoDomain') as string) ?? '';
     const jwtSecret = (this.node.tryGetContext('jwtSecret') as string) ?? '';
+    // why: コメント投稿者の IP を日替わりで匿名化するソルト。アプリ側は既定値を
+    //   持たない（未設定なら投稿を失敗させる）ため、必ずここから注入する。
+    const dailyHashSalt = (this.node.tryGetContext('dailyHashSalt') as string) ?? '';
     const wafAclArn = (this.node.tryGetContext('wafAclArn') as string) ?? undefined;
 
     // 独自ドメイン (setup2b 完了後の再 deploy で剥がれないようにするため env 駆動化)。
@@ -235,6 +238,7 @@ export class InfraStack extends cdk.Stack {
         TABLE_PREFIX: prefix,
         S3_BUCKET_NAME: mediaBucket.bucketName,
         JWT_SECRET: jwtSecret,
+        DAILY_HASH_SALT: dailyHashSalt,
         COGNITO_USER_POOL_ID: cognitoUserPoolId,
         COGNITO_CLIENT_ID: cognitoClientId,
         COGNITO_DOMAIN: cognitoDomain,

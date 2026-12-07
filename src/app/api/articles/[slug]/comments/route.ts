@@ -8,15 +8,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUser } from '@/lib/auth';
 import { getArticleBySlug, getCommentsForArticle } from '@/lib/data';
-import { getRequestInfo, logger } from '@/lib/env';
+import { getRequestInfo, getRequiredSecret, logger } from '@/lib/env';
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { getDocClient, Tables } from '@/lib/dynamodb';
 import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import { randomUUID } from 'crypto';
-
-const salt = process.env.DAILY_HASH_SALT || 'default-salt';
 
 /**
  * GET /api/articles/[slug]/comments
@@ -61,6 +59,11 @@ export async function GET(
  */
 function generateDailyHash(ip: string): string {
   const date = new Date().toISOString().split('T')[0];
+  // why: ソルト未設定時の 'default-salt' フォールバックは廃止した。
+  //   dailyHashId はコメント欄に公開 ID として表示されるため、推測可能な
+  //   既定値で運用すると「IP → 公開 ID」の突合ができてしまう。
+  //   秘密の既定値は持たず、未設定なら投稿自体を失敗させる。
+  const salt = getRequiredSecret('DAILY_HASH_SALT');
   return createHash('sha256').update(ip + date + salt).digest('hex').substring(0, 8);
 }
 

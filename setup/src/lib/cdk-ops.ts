@@ -288,9 +288,15 @@ export function buildInfraContextArgs(opts: {
   const cognitoClientId = env.get("COGNITO_CLIENT_ID") ?? "";
   const cognitoDomain = env.get("COGNITO_DOMAIN") ?? "";
   const jwtSecret = env.get("JWT_SECRET") ?? "";
+  const dailyHashSalt = env.get("DAILY_HASH_SALT") ?? "";
   if (!cognitoUserPoolId || !cognitoClientId || !cognitoDomain || !jwtSecret) {
     throw new Error(
       ".env に COGNITO_USER_POOL_ID / COGNITO_CLIENT_ID / COGNITO_DOMAIN / JWT_SECRET が揃っていません",
+    );
+  }
+  if (!dailyHashSalt) {
+    throw new Error(
+      ".env に DAILY_HASH_SALT がありません（setup1b を一度実行すると自動生成されます）",
     );
   }
   return [
@@ -299,6 +305,7 @@ export function buildInfraContextArgs(opts: {
     `--context cognitoClientId=${cognitoClientId}`,
     `--context cognitoDomain=${cognitoDomain}`,
     `--context jwtSecret=${jwtSecret}`,
+    `--context dailyHashSalt=${dailyHashSalt}`,
   ].join(" ");
 }
 

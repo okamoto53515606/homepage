@@ -159,7 +159,7 @@ AI エージェントがセットアップを支援する際、`setup-state.json
 | `CUSTOM_DOMAIN` | ローカル参照用（CDK context 入力） | 利用する | 利用しない | 独自ドメイン名（例: `www.okamomedia.tokyo`）。setup の ACM/CloudFront 紐付け成功時に `.env` へ書き込まれ、setup1b 再実行時に CDK context 経由で `Distribution.domainNames` を保持する。**2026/05/02 追加** |
 | `CUSTOM_DOMAIN_CERT_ARN` | ローカル参照用（CDK context 入力） | 利用する | 利用しない | 独自ドメインに紐付ける us-east-1 ACM 証明書 ARN。`CUSTOM_DOMAIN` と対で setup1b 再実行時に default cf domain に巻き戻すのを防ぐ。**2026/05/02 追加** |
 | `STRIPE_WEBHOOK_PROXY_URL` | ローカル参照用 | 利用する | 利用しない | Stripe Webhook 受信専用 Proxy Lambda Function URL（`AuthType: NONE`）。Stripe Dashboard の Webhook endpoint に登録する |
-| `DAILY_HASH_SALT` | 共通（機密） | 任意（空欄なら `default-salt`） | 利用する | コメント投稿者の IP を日付＋ソルトで SHA-256 して匿名表示する用途。本番では強固な値を設定推奨 |
+| `DAILY_HASH_SALT` | 共通（機密） | 必須（setup1b で未設定時は自動生成） | 利用する | コメント投稿者の IP を日付＋ソルトで SHA-256 して匿名表示する用途。**既定値へのフォールバックは廃止**（未設定なら投稿が失敗する） |
 | `CSP_REPORT_ONLY` | 共通 | 利用する | 利用する | CSP の Report-Only 切替 |
 | `SESSION_DURATION_HOURS` | 共通 | 利用する | 利用する | 利用者向けセッション JWT の有効時間（時間単位） |
 | `GEMINI_API_KEY` | ローカル開発時のみ | 利用する | 利用しない | 本番は Secrets Manager (`homepage/gemini-config`) を参照 |

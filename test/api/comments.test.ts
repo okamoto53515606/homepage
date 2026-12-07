@@ -27,6 +27,8 @@ vi.mock('@/lib/data', () => ({
 vi.mock('@/lib/env', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
   getRequestInfo: vi.fn(async () => ({ ip: '203.0.113.1', userAgent: 'vitest' })),
+  // why: ソルトは既定値フォールバックを廃止したため、テストでも明示的に返す
+  getRequiredSecret: (name: string) => process.env[name] ?? 'test-secret',
 }));
 
 // why: POST が「どの articleId で保存したか」を検証するため、DynamoDB の send を

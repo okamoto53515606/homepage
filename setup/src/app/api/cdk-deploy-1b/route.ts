@@ -71,6 +71,14 @@ export async function POST(req: NextRequest) {
     writeEnvValues({ JWT_SECRET: jwtSecret });
   }
 
+  // why: コメント投稿者の IP を日替わりで匿名化するソルト。アプリは既定値を持たない
+  //   （未設定なら投稿を 500 にする）ため、未設定ならここで生成して .env に保存する。
+  let dailyHashSalt = env.get("DAILY_HASH_SALT") ?? "";
+  if (!dailyHashSalt) {
+    dailyHashSalt = randomBytes(32).toString("hex");
+    writeEnvValues({ DAILY_HASH_SALT: dailyHashSalt });
+  }
+
   const body = await req.json().catch(() => ({}));
   const wafMode: string = body.wafMode ?? "none";
   const allowedIPs: string[] = Array.isArray(body.allowedIPs)
@@ -204,6 +212,7 @@ export async function POST(req: NextRequest) {
       `--context cognitoClientId=${cognitoClientId}`,
       `--context cognitoDomain=${cognitoDomain}`,
       `--context jwtSecret=${jwtSecret}`,
+      `--context dailyHashSalt=${dailyHashSalt}`,
       // why: 独自ドメインを setup2b で付けた後、setup1b を再実行しても
       //   CloudFront の Aliases / ViewerCertificate / Lambda env CLOUDFRONT_DOMAIN が
       //   default cf domain に巻き戻さないよう、.env の CUSTOM_DOMAIN /

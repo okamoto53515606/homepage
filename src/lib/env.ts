@@ -38,6 +38,22 @@ export const logger = {
 };
 
 /**
+ * 必須の秘密情報を取得する
+ *
+ * why:
+ *   秘密の既定値（例: 'default-salt'）への無言フォールバックは、
+ *   「本番だけ既定値で動いている」ことに誰も気づけない状態を作る。
+ *   JWT_SECRET と同様に、未設定なら起動時／利用時に明示的に失敗させる。
+ */
+export function getRequiredSecret(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`${name} environment variable is not set`);
+  }
+  return value;
+}
+
+/**
  * クライアントのIPアドレスを取得（サーバーサイド専用）
  * 
  * CloudFront-Viewer-Address ヘッダーからIPアドレスを取得する。
