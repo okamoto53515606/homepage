@@ -1,0 +1,61 @@
+# Gitleaks 設定
+#
+# why:
+#   GitHub の secret scanning / push protection は「プロバイダ形式」の秘密
+#   （ghp_ / AKIA / sk_live_ / whsec_ など）は検出できるが、本プロジェクトの
+#   JWT_SECRET のような「独自のランダム文字列」は標準パターンに該当しない。
+#   実際 2026/12 のインシデントでは JWT_SECRET が push protection を素通りした。
+#   そこで、このリポジトリ固有の秘密名を検出するルールを追加する。
+#
+# 使い方:
+#   docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:latest \
+#     detect --source=. --config=.gitleaks.toml --redact -v
+#
+# 注意:
+#   [extend] useDefault = true を消すと、プロバイダ標準ルールが無効になる。
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "custom-env-secret"
+description = "独自形式の秘密環境変数（20文字以上の値）"
+regex = '''(?i)(?:JWT_SECRET|DAILY_HASH_SALT|AWS_SECRET_ACCESS_KEY|GOOGLE_CLIENT_SECRET|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET|GEMINI_API_KEY|NEXTAUTH_SECRET|COGNITO_CLIENT_SECRET)\s*[:=]\s*["']?([A-Za-z0-9_\-+/=]{20,})'''
+secretGroup = 1
+keywords = [
+  "jwt_secret",
+  "daily_hash_salt",
+  "aws_secret_access_key",
+  "google_client_secret",
+  "stripe_secret_key",
+  "stripe_webhook_secret",
+  "gemini_api_key",
+  "nextauth_secret",
+  "cognito_client_secret",
+]
+
+# 秘密ではないことが明白なものだけを除外する（実値は絶対に置かない）
+[allowlist]
+description = "テンプレート・プレースホルダ・テスト用ダミー・既知の履歴ノイズ"
+paths = [
+  '''(^|/)env_template\.txt$''',
+  '''(^|/)\.env\.example$''',
+]
+regexes = [
+  '''\*\*\*REDACTED''',
+  '''(?i)(?:YOUR_|CHANGE_ME|REPLACE_ME|EXAMPLE|DUMMY|placeholder)''',
+  '''(?i)(?:process\.env\.|import\.meta\.env\.)''',
+]
+# why: 2025/11〜2026/04 のプロンプト履歴に残る「当時の」記録。以下は
+#   2026/12 の調査で内容を確認済みで、いずれも現行の有効な秘密ではない。
+#   - 旧 Stripe のテスト用キー（現行の .env とは別値）
+#   - 期限切れの S3 presigned URL（X-Amz-Credential のキーID）
+#   - 期限切れの Firebase ID トークン
+#   - `[getUser] Checking access for user: <21桁uid>` を API キーと誤検知したもの
+#   履歴からの完全除去は別タスク（filter-repo）。ここでは CI を既知分で安定させる。
+commits = [
+  "56104aa029f532dd66e5c2815287700c4629eeb8",
+  "97e43d25149935348ce866efab29e9e0d00f64dd",
+  "b5d051b59e1be1c7c8772d10dbd6c4e4d41e0d58",
+  "d70eae30b6e0d7ee88cb7cf5d21ddc0ac9079be7",
+]
