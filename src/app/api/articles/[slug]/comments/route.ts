@@ -38,7 +38,22 @@ export async function GET(
 
   const comments = await getCommentsForArticle(article.id, 100);
 
-  return NextResponse.json(comments);
+  // why:
+  //   この GET は未認証で叩ける。DynamoDB の item をそのまま返すと
+  //   userId（Google の不変ID）・ipAddress・userAgent・gsi1pk まで公開され、
+  //   コメント一覧を1回取得するだけで「実在ユーザーの uid」を収集できてしまう。
+  //   漏洩した署名鍵と組み合わせると成りすましの材料になるため、
+  //   画面表示に必要な項目だけを allowlist で射影する（PII・内部識別子の露出防止）。
+  const publicComments = comments.map((comment) => ({
+    id: comment.id,
+    content: comment.content,
+    countryCode: comment.countryCode,
+    region: comment.region,
+    dailyHashId: comment.dailyHashId,
+    createdAt: comment.createdAt,
+  }));
+
+  return NextResponse.json(publicComments);
 }
 
 /**
@@ -60,7 +75,9 @@ function getGeoInfoFromHeaders(request: NextRequest): { countryCode: string; reg
 
 const CommentSchema = z.object({
   content: z.string().min(1, 'コメントは1文字以上で入力してください。').max(1000, 'コメントは1000文字以内で入力してください。'),
-  articleId: z.string(),
+  // why: クライアントは今も articleId を送ってくるが、保存する記事IDは
+  //      URL の slug から解決した値を正とする。互換のため任意項目として受ける。
+  articleId: z.string().optional(),
 });
 
 export async function POST(
@@ -73,6 +90,15 @@ export async function POST(
     return NextResponse.json(
       { status: 'error', message: 'コメントするにはログインが必要です。' },
       { status: 401 }
+    );
+  }
+
+  const { slug } = await params;
+  const article = await getArticleBySlug(slug);
+  if (!article) {
+    return NextResponse.json(
+      { status: 'error', message: '記事が見つかりません。' },
+      { status: 404 }
     );
   }
 
@@ -99,6 +125,17 @@ export async function POST(
   const { ip, userAgent } = await getRequestInfo();
   const geoInfo = getGeoInfoFromHeaders(request);
 
+  // why:
+  //   以前は body の articleId を無検証で保存していたため、実在しない記事ID
+  //   （"x" や 00000000-0000-0000-0000-000000000000）にコメントを作成できた。
+  //   URL の slug から解決した article.id を正とし、body が食い違う場合は 400 にする。
+  if (articleId && articleId !== article.id) {
+    return NextResponse.json(
+      { status: 'error', message: '記事IDが一致しません。' },
+      { status: 400 }
+    );
+  }
+
   try {
     const commentId = randomUUID();
 
@@ -106,7 +143,7 @@ export async function POST(
       TableName: Tables.comments,
       Item: {
         commentId,
-        articleId,
+        articleId: article.id,
         content,
         userId: user.uid,
         countryCode: geoInfo.countryCode,
@@ -122,7 +159,6 @@ export async function POST(
       },
     }));
 
-    const { slug } = await params;
     revalidatePath(`/articles/${slug}`);
 
     return NextResponse.json({ status: 'success', message: 'コメントを投稿しました。' });

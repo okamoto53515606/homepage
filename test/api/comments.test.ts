@@ -29,8 +29,13 @@ vi.mock('@/lib/env', () => ({
   getRequestInfo: vi.fn(async () => ({ ip: '203.0.113.1', userAgent: 'vitest' })),
 }));
 
+// why: POST が「どの articleId で保存したか」を検証するため、DynamoDB の send を
+//      モジュールレベルで捕捉できるようにする（getDocClient が呼ばれる度に
+//      新しい send を生成すると検証できない）。
+const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn(async () => ({})) }));
+
 vi.mock('@/lib/dynamodb', () => ({
-  getDocClient: vi.fn(() => ({ send: vi.fn(async () => ({})) })),
+  getDocClient: vi.fn(() => ({ send: sendMock })),
   Tables: { comments: 'comments' },
 }));
 
@@ -40,6 +45,42 @@ const params = Promise.resolve({ slug: 'test' });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sendMock.mockClear();
+});
+
+describe('GET /api/articles/[slug]/comments — 公開項目の allowlist', () => {
+  it('userId / ipAddress / userAgent を返さない', async () => {
+    // why: 未認証で叩ける GET が DynamoDB item を丸ごと返すと、
+    //      実在ユーザーの uid と IP アドレスが誰でも収集できてしまう。
+    const data = await import('@/lib/data');
+    vi.mocked(data.getCommentsForArticle).mockResolvedValueOnce([
+      {
+        id: 'c1',
+        articleId: 'art-1',
+        userId: '108660853331469010365',
+        content: 'hi',
+        countryCode: 'JP',
+        region: 'Tokyo',
+        dailyHashId: '1cc09a51',
+        createdAt: '2026-07-31T14:12:38.350Z',
+        ipAddress: '203.0.113.9',
+        userAgent: 'curl/8.18.0',
+      } as never,
+    ]);
+    const { GET } = await import('@/app/api/articles/[slug]/comments/route');
+    const req = new NextRequest('https://example.com/api/articles/test/comments');
+    const res = await GET(req, { params });
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+
+    expect(res.status).toBe(200);
+    expect(body).toHaveLength(1);
+    expect(Object.keys(body[0]).sort()).toEqual(
+      ['content', 'countryCode', 'createdAt', 'dailyHashId', 'id', 'region'].sort(),
+    );
+    expect(body[0]).not.toHaveProperty('userId');
+    expect(body[0]).not.toHaveProperty('ipAddress');
+    expect(body[0]).not.toHaveProperty('userAgent');
+  });
 });
 
 describe('POST /api/articles/[slug]/comments — 攻撃観点', () => {
@@ -95,14 +136,42 @@ describe('POST /api/articles/[slug]/comments — 攻撃観点', () => {
       expect(res.status).toBe(400);
     });
 
-    it('articleId 欠落 → 400', async () => {
+    it('articleId を省略しても slug から解決した ID で保存する → 200', async () => {
+      // why: クライアント供給の articleId を信用しない設計の確認。
       const { POST } = await import('@/app/api/articles/[slug]/comments/route');
       const req = new NextRequest('https://example.com/api/articles/test/comments', {
         method: 'POST',
         body: JSON.stringify({ content: 'hi' }),
       });
       const res = await POST(req, { params });
+      expect(res.status).toBe(200);
+      const input = sendMock.mock.calls[0][0].input as { Item: { articleId: string } };
+      expect(input.Item.articleId).toBe('art-1');
+    });
+
+    it('body の articleId が slug の記事と不一致 → 400', async () => {
+      // why: 実在しない記事ID（"x" 等）への幽霊コメント作成を防ぐ回帰テスト。
+      const { POST } = await import('@/app/api/articles/[slug]/comments/route');
+      const req = new NextRequest('https://example.com/api/articles/test/comments', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'hi', articleId: 'x' }),
+      });
+      const res = await POST(req, { params });
       expect(res.status).toBe(400);
+      expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    it('存在しない slug → 404', async () => {
+      const data = await import('@/lib/data');
+      vi.mocked(data.getArticleBySlug).mockResolvedValueOnce(undefined as never);
+      const { POST } = await import('@/app/api/articles/[slug]/comments/route');
+      const req = new NextRequest('https://example.com/api/articles/nope/comments', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'hi' }),
+      });
+      const res = await POST(req, { params: Promise.resolve({ slug: 'nope' }) });
+      expect(res.status).toBe(404);
+      expect(sendMock).not.toHaveBeenCalled();
     });
 
     it('XSS payload は受理される（サーバー保存）が、サニタイズは描画側責務', async () => {

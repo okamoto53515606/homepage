@@ -14,12 +14,16 @@ import { Loader2 } from 'lucide-react';
 import { LoginModal } from './login-modal';
 
 
-/** シリアライズ済みコメントの型 */
+/**
+ * シリアライズ済みコメントの型（公開 API の返却項目）
+ *
+ * why: `/api/articles/[slug]/comments` は userId / ipAddress / userAgent を返さない。
+ *      UI も countryCode / region / dailyHashId / createdAt / content しか使わないため、
+ *      型もその allowlist に合わせておく（不要な個人情報を前提にしない）。
+ */
 interface SerializableComment {
   id: string;
-  articleId: string;
   content: string;
-  userId: string;
   countryCode: string;
   region: string;
   dailyHashId: string;
