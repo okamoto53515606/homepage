@@ -57,7 +57,8 @@ describe('GET /api/articles/[slug]/comments — 公開項目の allowlist', () =
       {
         id: 'c1',
         articleId: 'art-1',
-        userId: '108660853331469010365',
+        // why: 実在ユーザーの uid をフィクスチャに使わない（テストコードも公開される）
+        userId: '100000000000000000001',
         content: 'hi',
         countryCode: 'JP',
         region: 'Tokyo',

@@ -2713,7 +2713,7 @@ ALL
 219.104.139.88
 Tokyo
 Google
-108660853331469010365
+***REDACTED_GOOGLE_UID***
 geULWNOiPiPqVWycbOp2
 057073a7-67b4-4088-a7cb-48ae2a49bfb1
 コメントコメント コメントコメント
@@ -2723,7 +2723,7 @@ JP
 240d:f:b58:9600:dc9c:7283:397c:db4a
 Tokyo
 Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:149.0) Gecko/20100101 Firefox/149.0
-108660853331469010365
+***REDACTED_GOOGLE_UID***
 
 
 GitHub Copilot: Compacted conversation
@@ -4008,7 +4008,7 @@ why:
 Made changes.
 
 User: webhook成功です！ただ、payments　の書き込みが少しおかしいです。以下一番上が少し変
-108660853331469010365
+***REDACTED_GOOGLE_UID***
 2026-04-24T15:56:24.000Z
 500
 jpy
