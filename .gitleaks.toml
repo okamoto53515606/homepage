@@ -45,13 +45,19 @@ regexes = [
   '''\*\*\*REDACTED''',
   '''(?i)(?:YOUR_|CHANGE_ME|REPLACE_ME|EXAMPLE|DUMMY|placeholder)''',
   '''(?i)(?:process\.env\.|import\.meta\.env\.)''',
+  # プレースホルダ表記（実値ではない）。例:
+  #   STRIPE_SECRET_KEY=xxx_STRIPE_SECRET_KEY
+  #   STRIPE_WEBHOOK_SECRET=whsec_test_cli_xxxxxxxx
+  '''(?i)^xxx_[A-Z_]+$''',
+  '''(?i)^whsec_test_[a-z]+_x+$''',
 ]
 # why: 2025/11〜2026/04 のプロンプト履歴に残る「当時の」記録。以下は
 #   2026/12 の調査で内容を確認済みで、いずれも現行の有効な秘密ではない。
-#   - 旧 Stripe のテスト用キー（現行の .env とは別値）
+#   - Stripe 変数のプレースホルダ（xxx_STRIPE_… / whsec_test_cli_xxx）
 #   - 期限切れの S3 presigned URL（X-Amz-Credential のキーID）
 #   - 期限切れの Firebase ID トークン
 #   - `[getUser] Checking access for user: <21桁uid>` を API キーと誤検知したもの
+#   なお実在の Stripe キー（sk_test_ / pk_test_）は履歴に含まれていないことを確認済み。
 #   履歴からの完全除去は別タスク（filter-repo）。ここでは CI を既知分で安定させる。
 commits = [
   "56104aa029f532dd66e5c2815287700c4629eeb8",

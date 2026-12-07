@@ -58,9 +58,9 @@ chmod +x .git/hooks/pre-commit
 
 | 内容 | 判定 |
 |---|---|
-| 旧 Stripe のテスト用キー（現行 `.env` とは別値） | ローテーション済み |
+| `STRIPE_SECRET_KEY=xxx_STRIPE_SECRET_KEY` / `whsec_test_cli_xxxxxxxx` | **プレースホルダの誤検知**（実キーではない） |
 | S3 presigned URL の `X-Amz-Credential`（キーID） | 期限切れ |
 | Firebase ID トークン | 期限切れ（1時間） |
 | `[getUser] Checking access for user: <21桁uid>` | API キーの誤検知 |
 
-該当コミットは `.gitleaks.toml` の `commits` allowlist に理由付きで登録してある。履歴からの完全除去（`git filter-repo`）は別タスク。
+**実在の Stripe キー（`sk_test_` / `pk_test_`）は履歴に含まれていない**ことを確認済み（全履歴を grep）。Stripe 側の失効対応は不要。プレースホルダ表記は `[allowlist].regexes` で除外し、それ以外（uid 誤検知・期限切れトークン等）は該当コミットを `commits` allowlist に理由付きで登録している。履歴からの完全除去（`git filter-repo`）は別タスク。
