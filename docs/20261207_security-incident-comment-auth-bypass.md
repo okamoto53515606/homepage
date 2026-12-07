@@ -144,6 +144,19 @@
 | 回帰テスト | 未認証 401 / allowlist / articleId 不一致 400 / 不明 slug 404 / 1000 文字上限 | `test/api/comments.test.ts` |
 | 不正コメント削除 | 攻撃由来 7 件を削除 | DynamoDB |
 
+### 6.1 追加対応（コード修正済み・次回リリースで反映）
+
+インシデント後のレビューで「原因 #4（実在確認の欠落）」と「表示名がクレーム由来であること」「`DAILY_HASH_SALT` の無言フォールバック」が残存していると指摘され、まとめて修正した。**本番未反映**（次回 setup1b で反映）。
+
+| 対策 | 内容 | 実装 |
+|---|---|---|
+| users テーブルの実在確認 | `getUser()` は users に該当行がある場合のみログイン済みとする。行が無い uid は `guest`、DB 障害時もフェイルクローズ。副次的に退会済みセッションが即時失効する | `src/lib/auth.ts` |
+| 表示名の DB 参照 | `name` / `email` / `photoURL` は users テーブルを正とし、欠けている場合のみ JWT クレームへフォールバック（鍵漏洩時に表示名を選べなくする） | `src/lib/auth.ts` |
+| ソルトの必須化 | `DAILY_HASH_SALT` の `'default-salt'` フォールバックを廃止。CDK から Lambda へ注入し、setup1b で未設定時に自動生成 | `src/lib/env.ts`, `cdk/lib/infra-stack.ts`, `setup/` |
+| 回帰テスト | 存在しない uid → guest / DB の表示名優先 / DB エラーでフェイルクローズ / 期限切れ / ソルト未設定 | `test/lib/auth.test.ts`, `test/cdk/distribution.test.ts` |
+
+> 補足：この対応により、**運用メニューの「アプリコード更新」だけで反映するとコメント投稿が 500 になる**（Lambda に `DAILY_HASH_SALT` が無いため）。次回は setup1b（CDK）で反映する必要がある。
+
 ---
 
 ## 7. 反映後の検証結果（2026-12-07 実測）
@@ -165,7 +178,7 @@
 1. **fork 1 件が旧履歴を保持**（force push では消えない）。旧鍵は無効化済みのため実害なしと判断し、現時点では放置
 2. GitHub の cached view（コミット SHA 直リンク）はサポート依頼なしでは残る可能性がある
 3. GitHub の Secret scanning / Push protection の有効化（未設定）
-4. `getUser()` に `users` テーブル存在確認を追加（防御の多層化。現状は任意 uid が「ログイン済み」になる）
+4. ~~`getUser()` に `users` テーブル存在確認を追加~~ → **対応済み（§6.1、本番未反映）**
 5. コメント投稿のレート制限（同一 IP / 同一 uid の連投抑止）
 6. CloudFront 標準ログ or WAF ログの有効化（フォレンジック。コストとの相談）
 7. JWT に `iss` / `aud` / `kid` を付与し、鍵ローテーションを計画的に行えるようにする
