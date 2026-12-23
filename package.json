@@ -61,7 +61,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/ui": "^4.1.12",
-    "aws-cdk": "^2.1151.0",
+    "aws-cdk": "^2.1152.0",
     "aws-cdk-lib": "^2.279.0",
     "better-npm-audit": "^3.13.1",
     "constructs": "^10.8.1",
