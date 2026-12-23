@@ -58,7 +58,7 @@
     "@aws-sdk/client-secrets-manager": "^3.1185.0",
     "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^24",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/ui": "^4.1.12",
     "aws-cdk": "^2.1152.0",
