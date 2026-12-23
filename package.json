@@ -63,7 +63,7 @@
     "@vitest/ui": "^4.1.12",
     "aws-cdk": "^2.1152.0",
     "aws-cdk-lib": "^2.279.0",
-    "better-npm-audit": "^3.13.1",
+    "better-npm-audit": "^3.13.2",
     "constructs": "^10.8.1",
     "eslint": "^9.39.1",
     "eslint-config-next": "^16.5.3",
